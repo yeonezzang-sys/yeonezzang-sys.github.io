@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>새 주소로 옮겼어요</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#eaf6ff;font-family:system-ui,"Noto Sans KR",sans-serif;color:#1f2937}
+main{background:#fff;border-radius:18px;padding:28px 24px;margin:20px;max-width:360px;text-align:center;box-shadow:0 4px 20px #0001}
+h1{font-size:1.25rem;margin:0 0 10px}p{line-height:1.6;margin:0 0 18px}
+button{display:block;width:100%;padding:14px;margin-top:10px;border:0;border-radius:12px;font-size:1rem;background:#2f7de1;color:#fff;cursor:pointer}
+button.ghost{background:#eef4fb;color:#1f2937}[hidden]{display:none}
+</style>
+</head>
+<body>
+<main><h1 id="t">새 주소로 옮기는 중…</h1><p id="d">잠깐만 기다려 주세요.</p>
+<button id="a" hidden></button><button id="b" class="ghost" hidden></button></main>
+<script src="supabase.js"></script>
+<script>
+const NEW_HOME = 'https://room.mallanglab.workers.dev/';
+const $ = (id) => document.getElementById(id);
+const join = new URLSearchParams(location.search).get('join');
+const plain = NEW_HOME + (join ? '?join=' + encodeURIComponent(join) : '');
+const kakao = /KAKAOTALK/i.test(navigator.userAgent);
+const browser = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? '사파리' : '크롬';
+function show(title, text, a, onA, b, onB) {
+  $('t').textContent = title; $('d').textContent = text;
+  $('a').textContent = a; $('a').onclick = onA; $('a').hidden = false;
+  $('b').hidden = !b; if (b) { $('b').textContent = b; $('b').onclick = onB; }
+}
+const outside = () => { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); };
+async function go() {
+  $('t').textContent = '새 주소로 옮기는 중…'; $('d').textContent = '잠깐만 기다려 주세요.'; $('a').hidden = $('b').hidden = true;
+  let had = false;
+  try {
+    const sb = supabase.createClient('https://axqtbwvqocrszysxboxe.supabase.co', 'sb_publishable_Fh7yKU7dX2nCsACo3STgag_BddCU09q');
+    const { data } = await sb.auth.getSession();
+    const user = data.session && data.session.user;
+    if (user && user.app_metadata && user.app_metadata.guest) {
+      had = true;
+      // 로그인된 손님: 한 번만 쓰는 입장 표를 받아 같은 계정으로 넘어가요
+      const r = await sb.functions.invoke('move-ticket', { body: {} });
+      if (r.error || !r.data || !r.data.token_hash) throw new Error('ticket');
+      const h = new URLSearchParams({ move: r.data.token_hash });
+      const room = localStorage.getItem('lastRoom');
+      if (room) h.set('room', room);
+      return location.replace(NEW_HOME + '#' + h);
+    }
+    if (user) return location.replace(NEW_HOME); // 방장은 새 주소에서 로그인
+  } catch (e) {
+    if (had) return show('아직 못 옮겼어요', '인터넷 연결을 확인하고 다시 눌러 주세요.', '다시 해 보기', go, '새 주소만 열기', () => location.assign(plain));
+  }
+  if (kakao) {
+    // 카톡 안에 로그인이 없으면, 로그인이 남아 있을 수 있는 크롬(사파리)에서 다시 열어요
+    show(browser + '에서 열게요', '팀방 주소가 바뀌었어요. ' + browser + '에서 열면 쓰던 그대로 이어져요.', (browser === '크롬' ? '크롬으로' : '사파리로') + ' 열기', outside, '그냥 카카오톡에서 열기', () => location.assign(plain));
+    return setTimeout(outside, 300);
+  }
+  location.replace(plain);
+}
+// 예전 앱이 폰에 저장해 둔 화면을 지워요
+if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+if (window.caches) caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))).catch(() => {});
+go();
+</script>
+</body>
+</html>
